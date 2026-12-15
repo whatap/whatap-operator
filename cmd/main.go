@@ -17,6 +17,7 @@ limitations under the License.
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
@@ -27,6 +28,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,11 +37,13 @@ import (
 	// to ensure that exec-entrypoint and run can make use of them.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/filters"
@@ -118,6 +122,45 @@ func generateSelfSignedCert(serviceName, namespace string) (caCertPEM, caKeyPEM,
 	return
 }
 
+// loadOrGenerateWebhookCertificate keeps the legacy Secret bytes unchanged when valid.
+// Read/validation failures are deliberately fail-open; never log Secret data or parser errors.
+func loadOrGenerateWebhookCertificate(ctx context.Context, reader client.Reader, serviceName, namespace string) ([]byte, []byte, []byte, []byte, error) {
+	secret := &corev1.Secret{}
+	if reader != nil {
+		if err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: "whatap-webhook-certificate"}, secret); err == nil &&
+			validWebhookCertificate(secret.Data, serviceName, namespace) {
+			setupLog.Info("Reusing webhook certificate from Secret")
+			return secret.Data["cert.pem"], secret.Data["key.pem"], secret.Data["tls.crt"], secret.Data["tls.key"], nil
+		}
+	}
+	setupLog.Info("Generating new webhook certificate")
+	return generateSelfSignedCert(serviceName, namespace)
+}
+
+func validWebhookCertificate(data map[string][]byte, serviceName, namespace string) bool {
+	// X509KeyPair parses both PEM values and checks the certificate/private-key pair.
+	ca, err := tls.X509KeyPair(data["cert.pem"], data["key.pem"])
+	if err != nil {
+		return false
+	}
+	server, err := tls.X509KeyPair(data["tls.crt"], data["tls.key"])
+	if err != nil {
+		return false
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(ca.Leaf)
+	dnsName := serviceName + "." + namespace + ".svc"
+	for _, name := range []string{dnsName, dnsName + ".cluster.local"} {
+		if !slices.Contains(server.Leaf.DNSNames, name) {
+			return false
+		}
+		if _, err := server.Leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: name}); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 func main() {
 	var metricsAddr string
 	var enableLeaderElection bool
@@ -194,8 +237,16 @@ func main() {
 	if !enableHTTP2 {
 		tlsOpts = append(tlsOpts, disableHTTP2)
 	}
-	// 1) 인증서 한 번만 생성
-	caCert, caKey, serverPEM, serverKeyPEM, err := generateSelfSignedCert("whatap-admission-controller", defaultNS)
+	// 1) Read directly from the API before the manager cache starts.
+	restConfig := ctrl.GetConfigOrDie()
+	var certificateReader client.Reader
+	if directClient, err := client.New(restConfig, client.Options{Scheme: scheme}); err == nil {
+		certificateReader = directClient
+	}
+	certificateContext, cancelCertificateRead := context.WithTimeout(context.Background(), 10*time.Second)
+	caCert, caKey, serverPEM, serverKeyPEM, err := loadOrGenerateWebhookCertificate(
+		certificateContext, certificateReader, "whatap-admission-controller", defaultNS)
+	cancelCertificateRead()
 	if err != nil {
 		setupLog.Error(err, "unable to generate self-signed cert for webhook")
 		os.Exit(1)
@@ -268,7 +319,7 @@ func main() {
 		metricsServerOptions.FilterProvider = filters.WithAuthenticationAndAuthorization
 	}
 
-	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
+	mgr, err := ctrl.NewManager(restConfig, ctrl.Options{
 		Scheme:                 scheme,
 		Metrics:                metricsServerOptions,
 		WebhookServer:          webhookServer,
