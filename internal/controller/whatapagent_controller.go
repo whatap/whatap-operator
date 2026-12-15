@@ -293,20 +293,22 @@ func (r *WhatapAgentReconciler) ensureMutatingWebhookConfiguration(ctx context.C
 
 		// 1. mpod.kb.io
 		mpod, _ := findWebhook("mpod.kb.io")
-		mpod.ClientConfig = admissionregistrationv1.WebhookClientConfig{
+		mpod.ClientConfig = mergeWebhookClientConfig(mpod.ClientConfig, admissionregistrationv1.WebhookClientConfig{
 			Service: &admissionregistrationv1.ServiceReference{
 				Name:      webhookServiceName,
 				Namespace: r.DefaultNamespace,
 				Path:      strPtr("/whatap-injection--v1-pod"),
 			},
 			CABundle: r.WebhookCABundle,
-		}
+		})
+		allScopes := admissionregistrationv1.AllScopes
 		mpod.Rules = []admissionregistrationv1.RuleWithOperations{{
 			Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.Create},
 			Rule: admissionregistrationv1.Rule{
 				APIGroups:   []string{""},
 				APIVersions: []string{"v1"},
 				Resources:   []string{"pods"},
+				Scope:       &allScopes,
 			},
 		}}
 		mpod.FailurePolicy = failurePtr(admissionregistrationv1.Ignore)
@@ -315,20 +317,21 @@ func (r *WhatapAgentReconciler) ensureMutatingWebhookConfiguration(ctx context.C
 
 		// 2. whatapagent.kb.io
 		whatap, _ := findWebhook("whatapagent.kb.io")
-		whatap.ClientConfig = admissionregistrationv1.WebhookClientConfig{
+		whatap.ClientConfig = mergeWebhookClientConfig(whatap.ClientConfig, admissionregistrationv1.WebhookClientConfig{
 			Service: &admissionregistrationv1.ServiceReference{
 				Name:      webhookServiceName,
 				Namespace: r.DefaultNamespace,
 				Path:      strPtr("/whatap-validation--v2alpha1-whatapagent"),
 			},
 			CABundle: r.WebhookCABundle,
-		}
+		})
 		whatap.Rules = []admissionregistrationv1.RuleWithOperations{{
 			Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.Create, admissionregistrationv1.Update},
 			Rule: admissionregistrationv1.Rule{
 				APIGroups:   []string{"monitoring.whatap.com"},
 				APIVersions: []string{"v2alpha1"},
 				Resources:   []string{"whatapagents"},
+				Scope:       &allScopes,
 			},
 		}}
 		whatap.FailurePolicy = failurePtr(admissionregistrationv1.Ignore)
@@ -339,11 +342,15 @@ func (r *WhatapAgentReconciler) ensureMutatingWebhookConfiguration(ctx context.C
 		// By using the structs retrieved from 'mwc.Webhooks', we preserve all other fields
 		// (e.g., NamespaceSelector, ObjectSelector, MatchPolicy, TimeoutSeconds)
 		// that we did not explicitly overwrite.
-		mwc.Webhooks = []admissionregistrationv1.MutatingWebhook{mpod, whatap}
+		webhooks := []admissionregistrationv1.MutatingWebhook{mpod, whatap}
 		if whatapAgent.Spec.Features.KubeVirt.Enabled {
-			mwc.Webhooks = append(mwc.Webhooks, r.kubeVirtWebhook())
+			desired := r.kubeVirtWebhook()
+			existing, _ := findWebhook(desired.Name)
+			webhooks = append(webhooks, mergeManagedWebhook(existing, desired))
 		}
-		mwc.Webhooks = append(mwc.Webhooks, r.apmProbeWebhook())
+		desired := r.apmProbeWebhook()
+		existing, _ := findWebhook(desired.Name)
+		mwc.Webhooks = append(webhooks, mergeManagedWebhook(existing, desired))
 		return nil
 	})
 	return err
