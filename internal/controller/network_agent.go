@@ -20,6 +20,27 @@ import (
 
 const networkAgentName = "whatap-network-agent"
 
+// The topology summary needs ReplicaSet/Job owners in addition to Pods. Users
+// opt out with an explicit networkAgent.env entry of the same name.
+const networkAgentTopologySummaryEnv = "WHATAP_TOPOLOGY_SUMMARY"
+
+// The API server only lets the operator grant RBAC it holds itself, so the
+// manager role must include every rule in networkAgentRBACRules.
+// +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
+// +kubebuilder:rbac:groups=apps,resources=replicasets,verbs=get;list;watch
+// +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch
+
+// networkAgentRBACRules returns the read-only rules of the operator-managed
+// network agent ClusterRole in a fixed order, so reconciliation is idempotent.
+func networkAgentRBACRules() []rbacv1.PolicyRule {
+	read := func() []string { return []string{"get", "list", "watch"} }
+	return []rbacv1.PolicyRule{
+		{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: read()},
+		{APIGroups: []string{"apps"}, Resources: []string{"replicasets"}, Verbs: read()},
+		{APIGroups: []string{"batch"}, Resources: []string{"jobs"}, Verbs: read()},
+	}
+}
+
 func (r *WhatapAgentReconciler) reconcileNetworkAgent(ctx context.Context, cr *monitoringv2alpha1.WhatapAgent) error {
 	cfg := cr.Spec.Features.NetworkAgent
 	if !cfg.Enabled {
@@ -106,6 +127,12 @@ func (r *WhatapAgentReconciler) reconcileNetworkAgent(ctx context.Context, cr *m
 			env = append(env, corev1.EnvVar{Name: pair[0], ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: secret}, Key: pair[1]}}})
 		}
 		env = append(env, corev1.EnvVar{Name: "GOMAXPROCS", Value: "1"}, corev1.EnvVar{Name: "GOMEMLIMIT", Value: goMemoryLimit})
+		// Default on before user env. Any user env entry with this name, including
+		// "false", replaces the default instead of adding a duplicate. A value set
+		// only through envFrom cannot be seen here and loses to this explicit env.
+		if !networkAgentEnvNames(cfg.Env)[networkAgentTopologySummaryEnv] {
+			env = append(env, corev1.EnvVar{Name: networkAgentTopologySummaryEnv, Value: "true"})
+		}
 		// Preserve expansion/duplicate order without aliasing CR-owned pointers.
 		for _, entry := range cfg.Env {
 			copied := entry.DeepCopy()
@@ -277,6 +304,14 @@ func validateNetworkAgentEnv(cfg monitoringv2alpha1.NetworkAgentSpec) error {
 	return nil
 }
 
+func networkAgentEnvNames(env []corev1.EnvVar) map[string]bool {
+	names := make(map[string]bool, len(env))
+	for _, entry := range env {
+		names[entry.Name] = true
+	}
+	return names
+}
+
 func networkAgentOwned(obj client.Object, cr *monitoringv2alpha1.WhatapAgent) bool {
 	owner := metav1.GetControllerOf(obj)
 	return cr.UID != "" && owner != nil && owner.UID == cr.UID && owner.Name == cr.Name && owner.Kind == "WhatapAgent" && owner.APIVersion == monitoringv2alpha1.GroupVersion.String()
@@ -307,7 +342,7 @@ func (r *WhatapAgentReconciler) ensureNetworkAgentRBAC(ctx context.Context, cr *
 			case *corev1.ServiceAccount:
 				v.AutomountServiceAccountToken = boolPtr(true)
 			case *rbacv1.ClusterRole:
-				v.Rules = []rbacv1.PolicyRule{{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{"get", "list", "watch"}}}
+				v.Rules = networkAgentRBACRules()
 				v.AggregationRule = nil
 			case *rbacv1.ClusterRoleBinding:
 				v.RoleRef = rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: objects[2].GetName()}
