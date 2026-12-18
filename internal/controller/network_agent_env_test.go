@@ -45,23 +45,23 @@ func TestNetworkAgentEnvPassThrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	want.Env[6].ValueFrom.FieldRef.APIVersion = "v1"
-	if len(c.Env) != 7+len(want.Env) {
+	if len(c.Env) != 8+len(want.Env) {
 		t.Fatalf("custom env lost: got %d entries", len(c.Env))
 	}
-	if !reflect.DeepEqual(c.Env[7:], want.Env) || !reflect.DeepEqual(c.EnvFrom, want.EnvFrom) {
+	if !reflect.DeepEqual(c.Env[8:], want.Env) || !reflect.DeepEqual(c.EnvFrom, want.EnvFrom) {
 		t.Fatal("ordered env/source pass-through changed")
 	}
 	if len(c.Args) != 5 {
 		t.Fatal("omitted logging fields injected CLI overrides")
 	}
-	if c.Env[0].Name != "NODE_NAME" || c.Env[6].Name != "GOMEMLIMIT" {
+	if c.Env[0].Name != "NODE_NAME" || c.Env[6].Name != "GOMEMLIMIT" || c.Env[7].Name != "WHATAP_TOPOLOGY_SUMMARY" {
 		t.Fatal("managed explicit env precedence lost")
 	}
 	after, _ := json.Marshal(cr)
 	if string(before) != string(after) {
 		t.Fatal("defaulting mutated CR")
 	}
-	capture.desired.Spec.Template.Spec.Containers[0].Env[8].ValueFrom.ConfigMapKeyRef.Name = "mutated"
+	capture.desired.Spec.Template.Spec.Containers[0].Env[9].ValueFrom.ConfigMapKeyRef.Name = "mutated"
 	*capture.desired.Spec.Template.Spec.Containers[0].EnvFrom[0].ConfigMapRef.Optional = false
 	after, _ = json.Marshal(cr)
 	if string(before) != string(after) {
@@ -87,7 +87,7 @@ func TestNetworkAgentEnvOmittedCompatibility(t *testing.T) {
 	}
 	first := networkDS(t, r)
 	c := first.Spec.Template.Spec.Containers[0]
-	if len(c.Env) != 7 || c.EnvFrom != nil || len(c.Args) != 5 {
+	if len(c.Env) != 8 || c.EnvFrom != nil || len(c.Args) != 5 {
 		t.Fatal("omitted fields changed legacy container")
 	}
 	if err := r.reconcileNetworkAgent(context.Background(), cr); err != nil {

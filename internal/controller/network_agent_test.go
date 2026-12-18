@@ -80,7 +80,7 @@ func TestNetworkAgentStandaloneContract(t *testing.T) {
 	if s == nil || s.RunAsUser == nil || *s.RunAsUser != 0 || s.Privileged == nil || !*s.Privileged || s.ReadOnlyRootFilesystem == nil || !*s.ReadOnlyRootFilesystem {
 		t.Fatal("security contract")
 	}
-	if len(c.Env) != 7 || c.Env[0].Name != "NODE_NAME" || c.Env[0].ValueFrom.FieldRef.FieldPath != "spec.nodeName" || c.Env[1].Name != "WHATAP_OBJECT_NAME" || c.Env[1].Value != "network-$(NODE_NAME)" {
+	if len(c.Env) != 8 || c.Env[0].Name != "NODE_NAME" || c.Env[0].ValueFrom.FieldRef.FieldPath != "spec.nodeName" || c.Env[1].Name != "WHATAP_OBJECT_NAME" || c.Env[1].Value != "network-$(NODE_NAME)" {
 		t.Fatalf("env order = %+v", c.Env)
 	}
 	refs := map[string]string{"WHATAP_ACCESSKEY": "WHATAP_LICENSE", "WHATAP_SERVER_HOST": "WHATAP_HOST", "WHATAP_SERVER_PORT": "WHATAP_PORT"}
@@ -97,6 +97,9 @@ func TestNetworkAgentStandaloneContract(t *testing.T) {
 	}
 	if c.Env[5].Name != "GOMAXPROCS" || c.Env[5].Value != "1" || c.Env[6].Name != "GOMEMLIMIT" || c.Env[6].Value != "384MiB" {
 		t.Fatal("runtime limits")
+	}
+	if c.Env[7] != (corev1.EnvVar{Name: "WHATAP_TOPOLOGY_SUMMARY", Value: "true"}) {
+		t.Fatalf("topology summary default = %+v", c.Env[7])
 	}
 	if c.Resources.Requests.Cpu().String() != "50m" || c.Resources.Requests.Memory().String() != "128Mi" || c.Resources.Limits.Cpu().String() != "500m" || c.Resources.Limits.Memory().String() != "512Mi" {
 		t.Fatal(c.Resources)

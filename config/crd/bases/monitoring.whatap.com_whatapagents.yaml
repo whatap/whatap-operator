@@ -6309,6 +6309,9 @@ spec:
                         description: |-
                           Env adds ordered container variables. Operator-managed identity, credentials
                           and Go runtime variable names are reserved. Explicit logging fields override env.
+                          WHATAP_TOPOLOGY_SUMMARY defaults to "true"; an Env entry with that name
+                          (including "false") replaces the default. A value set only through EnvFrom
+                          does not, because explicit Env takes precedence over EnvFrom.
                         items:
                           description: EnvVar represents an environment variable present
                             in a Container.
