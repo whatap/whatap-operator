@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -132,6 +133,7 @@ func TestNetworkAgentAPIServerLifecycle(t *testing.T) {
 		afterJSON, _ := json.Marshal(after.Spec)
 		t.Fatalf("API defaulting caused repeated DaemonSet writes: rv %s -> %s\nbefore=%s\nafter=%s", first.ResourceVersion, after.ResourceVersion, beforeJSON, afterJSON)
 	}
+	checkNetworkAgentSummaryUpgrade(ctx, t, r, cr)
 	cr.Spec.Features.NetworkAgent.Image = "example.invalid/network:v2"
 	if err := r.reconcileNetworkAgent(ctx, cr); err != nil {
 		t.Fatal(err)
@@ -158,6 +160,49 @@ func TestNetworkAgentAPIServerLifecycle(t *testing.T) {
 	// The envtest has no kubelet or DaemonSet controller, so this asserts API
 	// lifecycle/defaulting, not real-kernel collection or live Pod readiness.
 	checkNetworkAgentRBACEscalation(ctx, t, env, c, scheme)
+}
+
+// Exercise an in-place upgrade, not just the creation of a new DaemonSet.
+func checkNetworkAgentSummaryUpgrade(ctx context.Context, t *testing.T, r *WhatapAgentReconciler, cr *monitoringv2alpha1.WhatapAgent) {
+	t.Helper()
+	const name = "WHATAP_TOPOLOGY_SUMMARY"
+	legacy := networkDS(t, r)
+	container := &legacy.Spec.Template.Spec.Containers[0]
+	isSummary := func(v corev1.EnvVar) bool { return v.Name == name }
+	container.Env = slices.DeleteFunc(container.Env, isSummary)
+	if err := r.Update(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(networkDS(t, r).Spec.Template.Spec.Containers[0].Env, isSummary) {
+		t.Fatal("legacy DaemonSet still contains the summary setting")
+	}
+	for _, want := range []string{"true", "false"} {
+		if want == "false" {
+			cr.Spec.Features.NetworkAgent.Env = append(cr.Spec.Features.NetworkAgent.Env, corev1.EnvVar{Name: name, Value: "false"})
+			if err := r.Update(ctx, cr); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := r.reconcileNetworkAgent(ctx, cr); err != nil {
+			t.Fatal(err)
+		}
+		updated := networkDS(t, r)
+		var entries []corev1.EnvVar
+		for _, v := range updated.Spec.Template.Spec.Containers[0].Env {
+			if isSummary(v) {
+				entries = append(entries, v)
+			}
+		}
+		if updated.UID != legacy.UID || !reflect.DeepEqual(entries, []corev1.EnvVar{{Name: name, Value: want}}) {
+			t.Fatalf("expected one %s=%s on the same DaemonSet; got %d matching entries", name, want, len(entries))
+		}
+		if err := r.reconcileNetworkAgent(ctx, cr); err != nil {
+			t.Fatal(err)
+		}
+		if networkDS(t, r).ResourceVersion != updated.ResourceVersion {
+			t.Fatalf("repeated DaemonSet write for %s=%s", name, want)
+		}
+	}
 }
 
 // A user holding only the generated manager role plus SA/RBAC writes must be

@@ -70,6 +70,11 @@ Helm/GitOps가 WhatapAgent를 관리한다면 live patch만 하지 말고 해당
   부여할 수 있으므로 operator ClusterRole에도 같은 조회 권한이 있어야 한다.
   직접 지정하면 해당 SA/RBAC은 외부 관리로 보고 만들거나 수정하지 않으며, 그 SA에 위
   세 리소스의 조회 권한을 직접 부여해야 한다.
+- operator의 권한과 네트워크 에이전트의 조회 권한은 별개다. operator는 DaemonSet을
+  관리해야 하며 전용 SA를 만들 때는 ServiceAccount, ClusterRole, ClusterRoleBinding도
+  생성·조회·갱신·삭제할 수 있어야 한다. `config/rbac/role.yaml`만으로는 이 관리 권한이
+  모두 부여되지 않는다. Helm에서 `managedResources.rbac=false`로 설치한다면 외부에서
+  관리하는 operator용 권한과 ServiceAccount 바인딩을 먼저 확인한다.
 - OpenShift/OKD의 SCC 권한은 **자동으로 부여하지 않는다.** 전용 SA를 사용할 경우
   관리자가 필요한 SCC 승인을 별도로 해야 한다. 기존 운영 SCC/RBAC의 무단 확대를
   피하고, 사용 가능한 SCC와 실제 Pod의 `openshift.io/scc` annotation을 함께 검증한다.
