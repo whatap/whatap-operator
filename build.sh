@@ -65,7 +65,7 @@ fi
 # Create a temporary Dockerfile.cross for multi-platform build
 cat > Dockerfile.cross << 'EOF'
 # Build the manager binary
-FROM --platform=${BUILDPLATFORM} golang:1.24.3 AS builder
+FROM --platform=${BUILDPLATFORM} golang:1.26.11 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
@@ -94,9 +94,9 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
     go build -ldflags "-X main.Version=${VERSION} -X main.BuildTime=${BUILD_TIME}" \
     -o manager cmd/main.go
 # Use alpine to support curl
-FROM alpine:latest
+FROM alpine:3.25
 WORKDIR /
-RUN apk add --no-cache curl ca-certificates
+RUN apk upgrade --no-cache && apk add --no-cache 'busybox>=1.38.0-r12' curl ca-certificates
 COPY --from=builder /workspace/manager .
 USER 65532:65532
 
@@ -117,9 +117,9 @@ fi
 
 # Build with the selected tags in a single command
 docker buildx build --push \
-  --platform=${PLATFORMS} \
-  --build-arg VERSION=${VERSION} \
-  --build-arg BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+  --platform="${PLATFORMS}" \
+  --build-arg VERSION="${VERSION}" \
+  --build-arg BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   "${TAG_ARGS[@]}" \
   -f Dockerfile.cross .
 
