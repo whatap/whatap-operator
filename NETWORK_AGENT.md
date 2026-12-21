@@ -34,8 +34,9 @@ spec:
 ```
 
 이 예제의 이미지는 **개발 이미지**이며 digest로 고정했다. 릴리스 승인이나 모든 커널의
-호환성 보증을 의미하지 않는다. `serviceAccountName: whatap`은 해당 계정의 Pod
-list/watch와 필요한 SCC 권한을 **이미 승인한 클러스터에서만** 사용한다.
+호환성 보증을 의미하지 않는다. `serviceAccountName: whatap`은 해당 계정의 Pod·ReplicaSet·Job
+list/watch와 필요한 SCC 권한을 **이미 승인한 클러스터에서만** 사용한다. 생략하면 operator가
+전용 SA와 아래 조회 권한을 관리한다(OpenShift/OKD의 SCC 승인은 별도).
 
 동봉된 `config/samples/network-agent-enable-patch.yaml`은 전체 CR 교체용이 아닌
 JSON merge patch 형식이다. 실제 CR 이름을 먼저 확인한 후 적용한다.
@@ -61,8 +62,19 @@ Helm/GitOps가 WhatapAgent를 관리한다면 live patch만 하지 말고 해당
   `network-$(NODE_NAME)`이다. 기존 Java agent의 object identity를 재사용하지 않는다.
 - Pod UID 수집은 기본 활성화한다. ServiceAccount token과 클러스터 범위의 core
   Pod `get/list/watch` 권한이 필요하며, informer 초기 동기화 실패는 시작 실패다.
-- `serviceAccountName`을 생략하면 전용 SA와 최소 Pod 조회 RBAC을 operator가 관리한다.
-  직접 지정하면 해당 SA/RBAC은 외부 관리로 보고 만들거나 수정하지 않는다.
+- 토폴로지 요약(`WHATAP_TOPOLOGY_SUMMARY`)은 기본 활성화한다. Pod의 소유 workload를
+  찾기 위해 클러스터 범위의 `apps/replicasets`, `batch/jobs` `get/list/watch`가 추가로 필요하다.
+- `serviceAccountName`을 생략하면 전용 SA와 최소 조회 RBAC(core `pods`, `apps/replicasets`,
+  `batch/jobs`의 `get/list/watch`)을 operator가 관리한다. 이전 버전이 만든 Pod 전용
+  ClusterRole은 다음 reconcile에서 이 규칙으로 교체된다. operator는 자신이 가진 권한만
+  부여할 수 있으므로 operator ClusterRole에도 같은 조회 권한이 있어야 한다.
+  직접 지정하면 해당 SA/RBAC은 외부 관리로 보고 만들거나 수정하지 않으며, 그 SA에 위
+  세 리소스의 조회 권한을 직접 부여해야 한다.
+- operator의 권한과 네트워크 에이전트의 조회 권한은 별개다. operator는 DaemonSet을
+  관리해야 하며 전용 SA를 만들 때는 ServiceAccount, ClusterRole, ClusterRoleBinding도
+  생성·조회·갱신·삭제할 수 있어야 한다. `config/rbac/role.yaml`만으로는 이 관리 권한이
+  모두 부여되지 않는다. Helm에서 `managedResources.rbac=false`로 설치한다면 외부에서
+  관리하는 operator용 권한과 ServiceAccount 바인딩을 먼저 확인한다.
 - OpenShift/OKD의 SCC 권한은 **자동으로 부여하지 않는다.** 전용 SA를 사용할 경우
   관리자가 필요한 SCC 승인을 별도로 해야 한다. 기존 운영 SCC/RBAC의 무단 확대를
   피하고, 사용 가능한 SCC와 실제 Pod의 `openshift.io/scc` annotation을 함께 검증한다.
@@ -117,11 +129,18 @@ ConfigMap/Secret source 배열이다. 참조는 network agent Pod namespace에�
   환경 변수만 사용하려면 기존 CR의 해당 로그 필드를 제거한다. 생략 시 새 flag는 없다.
 - source는 Pod 실행 시 해석되므로 유효 로그 값 검증은 collector가 실행 시 수행한다.
   잘못된 유효 값은 시작 실패이며 operator가 임의로 기본값으로 바꾸지 않는다.
+- operator는 사용자 env 앞에 `WHATAP_TOPOLOGY_SUMMARY=true`를 기본으로 넣는다.
+  `env`에 같은 이름의 항목이 있으면(값이 `false`여도) 기본값을 넣지 않고 사용자 항목만
+  남긴다. 끄려면 `env`에 `{name: WHATAP_TOPOLOGY_SUMMARY, value: "false"}`를 지정한다.
+  `envFrom`으로만 지정한 값은 operator가 볼 수 없고, 명시적 env가 `envFrom`보다
+  우선하므로 기본값 `true`에 가려진다.
 - `NODE_NAME`, `WHATAP_OBJECT_NAME`, `WHATAP_ACCESSKEY`, `WHATAP_SERVER_HOST`,
   `WHATAP_SERVER_PORT`, `GOMAXPROCS`, `GOMEMLIMIT`는 operator 관리 이름이다.
   직접 `env`에 쓰면 SA/RBAC/DaemonSet 쓰기 전에 거부한다. `envFrom`의 같은 이름은
   operator의 명시적 env가 우선하므로 관리 값을 덮어쓸 수 없다.
 - env/envFrom 생략 시 기존 Pod template을 유지한다. 변경은 Pod rollout을 유발한다.
+  단, 토폴로지 요약 기본값이 없던 operator에서 업그레이드하면 `WHATAP_TOPOLOGY_SUMMARY`
+  항목이 추가되어 network DaemonSet이 한 번 rollout된다.
   ConfigMap/Secret 값만 수정하면 기존 Pod 환경이 자동 갱신되지는 않는다.
 
 `config/samples/network-agent-logging-env-patch.yaml`은 검토용 merge patch이다.
