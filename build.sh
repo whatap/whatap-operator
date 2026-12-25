@@ -65,7 +65,7 @@ fi
 # Create a temporary Dockerfile.cross for multi-platform build
 cat > Dockerfile.cross << 'EOF'
 # Build the manager binary
-FROM --platform=${BUILDPLATFORM} golang:1.26.11 AS builder
+FROM --platform=${BUILDPLATFORM} golang:1.26.12 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
