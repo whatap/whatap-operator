@@ -64,6 +64,7 @@ esac
         toolchain = next(line.split()[1].removeprefix("go") for line in
                          (ROOT / "go.mod").read_text().splitlines()
                          if line.startswith("toolchain "))
+        self.assertEqual(toolchain, "1.26.12")
         self.assertIn(f"golang:{toolchain} AS builder", generated)
         self.assertIn(f"golang:{toolchain} AS builder", (ROOT / "Dockerfile").read_text())
 
