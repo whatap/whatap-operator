@@ -768,6 +768,7 @@ type ConfigSpec struct {
 	// mounted inside the APM init container. Default: "/config-volume".
 	// The referenced ConfigMap must contain a key "whatap.conf"; the init
 	// container will copy "<mountPath>/whatap.conf" into the agent directory.
+	// An optional key "security.conf" (Java agent paramkey/threadkill) is copied as well.
 	// +optional
 	MountPath string `json:"mountPath,omitempty"`
 	// PluginConfigMapRef references a ConfigMap whose entries are agent plugin files.
