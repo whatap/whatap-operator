@@ -256,7 +256,7 @@ func patchPodTemplateSpec(podSpec *corev1.PodSpec, cr monitoringv2alpha1.WhatapA
 			return false
 		}
 
-		// 1) Custom whatap.conf via ConfigMap (expects key "whatap.conf").
+		// 1) Custom whatap.conf via ConfigMap (expects key "whatap.conf", copies "security.conf" too if present).
 		//    Volume name / mount path default to "config-volume" / "/config-volume"
 		//    but can be overridden via the CR to avoid collisions with a Pod that
 		//    already defines a volume of the same name.
@@ -300,6 +300,10 @@ func patchPodTemplateSpec(podSpec *corev1.PodSpec, cr monitoringv2alpha1.WhatapA
 				preInitSteps = append(preInitSteps,
 					fmt.Sprintf("cp %s/whatap.conf %s/", mountPath, MountPathWhatapAgent),
 					fmt.Sprintf("chmod 644 %s/whatap.conf", MountPathWhatapAgent),
+					// security.conf (Java agent paramkey/threadkill) is optional. When the key exists, a failed
+					// copy must stop the init container: the agent would otherwise run with its default keys.
+					fmt.Sprintf("if [ -f %[1]s/security.conf ]; then cp %[1]s/security.conf %[2]s/ && chmod 644 %[2]s/security.conf; fi",
+						mountPath, MountPathWhatapAgent),
 				)
 			}
 		}

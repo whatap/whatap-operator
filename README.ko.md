@@ -98,6 +98,32 @@ spec:
 - ConfigMap이나 `whatap.conf` key가 없으면 기존 custom 설정과 동일하게 volume 마운트 또는 initContainer 복사가 실패합니다. 볼륨 이름 충돌도 기존 custom 설정 처리에 따르며 별도 fallback은 없습니다.
 - 이 변경을 포함한 Operator 이미지가 필요합니다. CRD 변경은 없습니다.
 
+## Java 에이전트 security.conf 전달
+
+Java 에이전트의 `paramkey`, `threadkill` 값을 바꾸려면 `whatap.conf`를 담은 ConfigMap에 `security.conf` 키를 추가합니다.
+target의 `configMapRef`(`mode: custom`)와 Pod annotation `whatap.io/apm-configmap` 모두 같은 방식으로 동작합니다.
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: service-config
+  namespace: app
+data:
+  whatap.conf: |
+    # 기존 설정
+  security.conf: |
+    paramkey=<파라미터 조회 키>
+    threadkill=<스레드 중지 키>
+```
+
+- `security.conf`는 선택 항목입니다. 키가 없으면 Java 에이전트가 기본값(`WHATAP`)으로 파일을 만듭니다.
+- `whatap.conf` 키는 그대로 필수입니다. `security.conf`만 있으면 initContainer가 실패합니다.
+- 복사에 실패하면 기본값으로 실행되지 않도록 initContainer가 실패합니다.
+- 새로 생성되는 Pod에 적용됩니다. 값을 바꾼 뒤에는 Pod를 재생성해야 합니다.
+- ConfigMap은 암호화되지 않으므로 이 Namespace의 ConfigMap을 읽을 수 있는 사용자는 키 값을 볼 수 있습니다.
+- Deployment에 `/whatap-agent/security.conf`를 직접 마운트해 두었다면 그 마운트의 값이 계속 쓰입니다. 이 방식으로 바꾸려면 마운트를 제거합니다.
+
 ## GPU 모니터링: kubelet pod-resources 경로 설정
 
 기본 kubelet 경로가 아닌 환경에서는 기존 `WhatapAgent` CR의
