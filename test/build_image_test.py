@@ -68,6 +68,12 @@ esac
         self.assertIn(f"golang:{toolchain} AS builder", generated)
         self.assertIn(f"golang:{toolchain} AS builder", (ROOT / "Dockerfile").read_text())
 
+    def test_http_module_security_floor(self):
+        version = next(line.split()[1].removeprefix("v") for line in
+                       (ROOT / "go.mod").read_text().splitlines()
+                       if line.strip().startswith("golang.org/x/net "))
+        self.assertGreaterEqual(tuple(map(int, version.split("."))), (0, 64, 0))
+
     def test_release_tags_and_platforms(self):
         for arch, platforms in [("all", "linux/arm64,linux/amd64"),
                                 ("amd64", "linux/amd64"), ("arm64", "linux/arm64")]:
