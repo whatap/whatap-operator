@@ -2,7 +2,7 @@ module github.com/whatap/whatap-operator
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/evanphx/json-patch/v5 v5.9.11
