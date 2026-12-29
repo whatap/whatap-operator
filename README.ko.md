@@ -124,6 +124,31 @@ data:
 - ConfigMap은 암호화되지 않으므로 이 Namespace의 ConfigMap을 읽을 수 있는 사용자는 키 값을 볼 수 있습니다.
 - Deployment에 `/whatap-agent/security.conf`를 직접 마운트해 두었다면 그 마운트의 값이 계속 쓰입니다. 이 방식으로 바꾸려면 마운트를 제거합니다.
 
+## 네임스페이스 수집 선택
+
+마스터 에이전트와 노드 에이전트가 수집할 네임스페이스를 `spec.features.k8sAgent.namespaceFilter`에 이름으로 지정합니다.
+아래는 전체 설치용 CR이 아닌 설정 부분 예시입니다.
+
+```yaml
+spec:
+  features:
+    k8sAgent:
+      namespaceFilter:
+        include:
+          - "prod-*"
+          - "payment"
+        exclude:
+          - "prod-batch"
+```
+
+- `include`와 `exclude`는 모두 선택 항목입니다. `include`가 비어 있으면 전체 네임스페이스를 수집합니다.
+- 두 목록에 모두 해당하는 네임스페이스는 수집하지 않습니다. 위 예시에서 `prod-batch`는 제외됩니다.
+- 소문자, 숫자, `-`와 와일드카드 `*`만 쓸 수 있습니다. 빈 문자열이나 쉼표, 공백이 들어간 값은 CR을 적용할 때 거절됩니다. `*`로 시작하는 값은 YAML 문법 때문에 따옴표로 감쌉니다.
+- 두 에이전트 컨테이너에 환경 변수 `WHATAP_NAMESPACE_INCLUDE`, `WHATAP_NAMESPACE_EXCLUDE`로 전달됩니다. `masterAgent.envs`, `nodeAgent.envs`나 컨테이너별 `envs`에 같은 이름을 직접 넣으면 그 컨테이너에서는 직접 넣은 값이 우선합니다.
+- 값을 추가하거나 바꾸거나 지우면 에이전트 Pod가 다시 시작됩니다. 목록의 순서나 중복만 바뀌면 다시 시작하지 않습니다. 이 항목을 쓰지 않는 CR의 에이전트 Pod에는 변화가 없습니다.
+- 이 필드를 포함한 Operator 이미지와 CRD, 그리고 두 환경 변수를 지원하는 에이전트가 모두 필요합니다. 지원하는 에이전트 버전은 아직 정해지지 않았습니다.
+- APM 주입 대상을 고르는 `namespaceSelector`와는 별개의 설정입니다.
+
 ## GPU 모니터링: kubelet pod-resources 경로 설정
 
 기본 kubelet 경로가 아닌 환경에서는 기존 `WhatapAgent` CR의
