@@ -1,5 +1,5 @@
 # Build the manager binary
-FROM golang:1.24.3 AS builder
+FROM golang:1.26.12 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
@@ -28,9 +28,9 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
     go build -ldflags "-X main.Version=${VERSION} -X main.BuildTime=${BUILD_TIME}" \
     -o manager cmd/main.go
 # Use alpine to support curl
-FROM alpine:latest
+FROM alpine:3.25
 WORKDIR /
-RUN apk add --no-cache curl ca-certificates
+RUN apk upgrade --no-cache && apk add --no-cache 'busybox>=1.38.0-r12' curl ca-certificates
 COPY --from=builder /workspace/manager .
 USER 65532:65532
 
