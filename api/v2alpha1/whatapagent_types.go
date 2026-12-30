@@ -393,7 +393,7 @@ type K8sAgentSpec struct {
 	// NamespaceFilter selects the namespaces the master and node agents collect, by name.
 	// "*" is a wildcard. A namespace that matches both include and exclude is excluded.
 	// If not set, all namespaces are collected.
-	// The minimum agent version that supports this setting is not decided yet.
+	// Requires agent 1.9.44 or later.
 	// +optional
 	NamespaceFilter *NamespaceFilterSpec `json:"namespaceFilter,omitempty"`
 }
