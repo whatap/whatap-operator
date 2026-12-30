@@ -30,8 +30,7 @@ func TestNetworkAgentOwnedLifecycle(t *testing.T) {
 	if err := r.List(ctx, roles); err != nil {
 		t.Fatal(err)
 	}
-	rules := []rbacv1.PolicyRule{{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{"get", "list", "watch"}}}
-	if len(roles.Items) != 1 || !reflect.DeepEqual(roles.Items[0].Rules, rules) || !metav1.IsControlledBy(&roles.Items[0], cr) {
+	if len(roles.Items) != 1 || !reflect.DeepEqual(roles.Items[0].Rules, wantNetworkAgentRules) || !metav1.IsControlledBy(&roles.Items[0], cr) {
 		t.Fatal("minimal owned role missing")
 	}
 	bindings := &rbacv1.ClusterRoleBindingList{}
