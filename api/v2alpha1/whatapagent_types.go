@@ -390,6 +390,27 @@ type K8sAgentSpec struct {
 	ApiserverMonitoring AgentComponentSpec            `json:"apiserverMonitoring,omitempty"`
 	EtcdMonitoring      AgentComponentSpec            `json:"etcdMonitoring,omitempty"`
 	SchedulerMonitoring AgentComponentSpec            `json:"schedulerMonitoring,omitempty"`
+	// NamespaceFilter selects the namespaces the master and node agents collect, by name.
+	// "*" is a wildcard. A namespace that matches both include and exclude is excluded.
+	// If not set, all namespaces are collected.
+	// Requires agent 1.9.44 or later.
+	// +optional
+	NamespaceFilter *NamespaceFilterSpec `json:"namespaceFilter,omitempty"`
+}
+
+// NamespaceFilterSpec is passed to the master and node agents as WHATAP_NAMESPACE_INCLUDE and
+// WHATAP_NAMESPACE_EXCLUDE. Unlike NamespaceSelector, the operator does not resolve it itself.
+type NamespaceFilterSpec struct {
+	// Include lists the namespaces to collect. If empty, all namespaces are collected.
+	// Example: ["prod-*", "payment"]
+	// +kubebuilder:validation:items:Pattern=`^[a-z0-9*-]+$`
+	// +optional
+	Include []string `json:"include,omitempty"`
+	// Exclude lists the namespaces not to collect. It takes precedence over include.
+	// Example: ["kube-*"]
+	// +kubebuilder:validation:items:Pattern=`^[a-z0-9*-]+$`
+	// +optional
+	Exclude []string `json:"exclude,omitempty"`
 }
 
 type MasterAgentComponentSpec struct {

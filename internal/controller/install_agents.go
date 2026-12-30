@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v2"
@@ -296,6 +298,32 @@ func getGpuGroupLabelEnvVars(cr *monitoringv2alpha1.WhatapAgent) []corev1.EnvVar
 	return []corev1.EnvVar{{Name: "WHATAP_GPU_GROUP_LABEL", Value: gpuSpec.GroupLabel}}
 }
 
+// getNamespaceFilterEnvVars passes k8sAgent.namespaceFilter to the master/node agents.
+// It returns nothing for an empty filter so that agents of CRs without it are not restarted.
+// User-provided envs are appended after this and can override it.
+func getNamespaceFilterEnvVars(cr *monitoringv2alpha1.WhatapAgent) []corev1.EnvVar {
+	filter := cr.Spec.Features.K8sAgent.NamespaceFilter
+	if filter == nil {
+		return nil
+	}
+	var envs []corev1.EnvVar
+	if len(filter.Include) > 0 {
+		envs = append(envs, corev1.EnvVar{Name: "WHATAP_NAMESPACE_INCLUDE", Value: joinNamespacePatterns(filter.Include)})
+	}
+	if len(filter.Exclude) > 0 {
+		envs = append(envs, corev1.EnvVar{Name: "WHATAP_NAMESPACE_EXCLUDE", Value: joinNamespacePatterns(filter.Exclude)})
+	}
+	return envs
+}
+
+// joinNamespacePatterns sorts and deduplicates a copy of the list, so that reordering it in the CR
+// does not restart the agents.
+func joinNamespacePatterns(patterns []string) string {
+	sorted := slices.Clone(patterns)
+	slices.Sort(sorted)
+	return strings.Join(slices.Compact(sorted), ",")
+}
+
 func getMasterAgentDeploymentSpec(image string, res *corev1.ResourceRequirements, cr *monitoringv2alpha1.WhatapAgent) appsv1.DeploymentSpec {
 	// Get the master agent component spec for easier access
 	masterSpec := cr.Spec.Features.K8sAgent.MasterAgent
@@ -356,6 +384,7 @@ func getMasterAgentDeploymentSpec(image string, res *corev1.ResourceRequirements
 	}
 
 	masterEnvs = append(masterEnvs, getGpuGroupLabelEnvVars(cr)...)
+	masterEnvs = append(masterEnvs, getNamespaceFilterEnvVars(cr)...)
 
 	// Add container-specific environment variables if provided
 	if masterSpec.MasterAgentContainer != nil && len(masterSpec.MasterAgentContainer.Envs) > 0 {
@@ -725,6 +754,7 @@ func getNodeAgentDaemonSetSpec(image string, res *corev1.ResourceRequirements, c
 	}
 
 	agentEnvs = append(agentEnvs, getGpuGroupLabelEnvVars(cr)...)
+	agentEnvs = append(agentEnvs, getNamespaceFilterEnvVars(cr)...)
 
 	// Add container-specific environment variables if provided
 	if nodeSpec.NodeAgentContainer != nil && len(nodeSpec.NodeAgentContainer.Envs) > 0 {

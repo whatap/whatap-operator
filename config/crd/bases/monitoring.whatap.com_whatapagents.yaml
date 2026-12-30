@@ -3832,6 +3832,30 @@ spec:
                         type: object
                       namespace:
                         type: string
+                      namespaceFilter:
+                        description: |-
+                          NamespaceFilter selects the namespaces the master and node agents collect, by name.
+                          "*" is a wildcard. A namespace that matches both include and exclude is excluded.
+                          If not set, all namespaces are collected.
+                          Requires agent 1.9.44 or later.
+                        properties:
+                          exclude:
+                            description: |-
+                              Exclude lists the namespaces not to collect. It takes precedence over include.
+                              Example: ["kube-*"]
+                            items:
+                              pattern: ^[a-z0-9*-]+$
+                              type: string
+                            type: array
+                          include:
+                            description: |-
+                              Include lists the namespaces to collect. If empty, all namespaces are collected.
+                              Example: ["prod-*", "payment"]
+                            items:
+                              pattern: ^[a-z0-9*-]+$
+                              type: string
+                            type: array
+                        type: object
                       nodeAgent:
                         properties:
                           affinity:
