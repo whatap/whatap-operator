@@ -74,6 +74,9 @@ type NetworkAgentSpec struct {
 	LogInterval string `json:"logInterval,omitempty"`
 	// Env adds ordered container variables. Operator-managed identity, credentials
 	// and Go runtime variable names are reserved. Explicit logging fields override env.
+	// WHATAP_TOPOLOGY_SUMMARY defaults to "true"; an Env entry with that name
+	// (including "false") replaces the default. A value set only through EnvFrom
+	// does not, because explicit Env takes precedence over EnvFrom.
 	// +optional
 	Env []corev1.EnvVar `json:"env,omitempty"`
 	// EnvFrom adds ordered ConfigMap/Secret sources in the agent namespace.
